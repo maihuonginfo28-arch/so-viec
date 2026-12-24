@@ -1,0 +1,163 @@
+import EventKit
+import SwiftUI
+import VietParser
+
+struct RootView: View {
+    @EnvironmentObject private var store: Store
+    @EnvironmentObject private var router: Router
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var listener = SpeechListener()
+
+    @State private var drafts: DraftList?
+    @State private var agenda: Agenda?
+    @State private var choosing: DoneChoice?
+    @State private var typing = false
+    @State private var typed = ""
+    @State private var notice: String?
+    @State private var ready = false
+
+    var body: some View {
+        TabView {
+            TodayView(report: report)
+                .safeAreaInset(edge: .bottom) { micBar }
+                .tabItem { Label("Hôm nay", systemImage: "checklist") }
+            AppointmentsView(report: report)
+                .safeAreaInset(edge: .bottom) { micBar }
+                .tabItem { Label("Lịch hẹn", systemImage: "calendar") }
+            SettingsView()
+                .tabItem { Label("Cài đặt", systemImage: "gearshape") }
+        }
+        .task {
+            await store.requestAccess()
+            ready = true
+            openMicIfAsked()
+        }
+        .onChange(of: router.wantsMic) { openMicIfAsked() }
+        .onChange(of: phase) {
+            if phase == .active, ready { Task { await store.requestAccess() } }
+            if phase == .background { listener.cancel() }
+        }
+        .sheet(item: $drafts) { ConfirmView(drafts: $0.items) { notice = $0 } }
+        .sheet(item: $agenda, onDismiss: { Speaker.stop() }) { AgendaView(text: $0.text) }
+        .confirmationDialog("Việc nào đã xong?", isPresented: isChoosing, titleVisibility: .visible, presenting: choosing) { c in
+            ForEach(c.options, id: \.calendarItemIdentifier) { r in
+                Button(r.title ?? "") { markDone(r) }
+            }
+        }
+        .alert("Gõ câu lệnh", isPresented: $typing) {
+            TextField("Nhắc tôi gọi xưởng lúc 3 giờ chiều", text: $typed)
+            Button("Ghi") { handle(typed); typed = "" }
+            Button("Hủy", role: .cancel) { typed = "" }
+        }
+        .alert("Sổ Việc", isPresented: hasNotice, presenting: notice) { _ in Button("Đóng") {} } message: { Text($0) }
+        .onChange(of: listener.problem) {
+            if let p = listener.problem { notice = p; listener.problem = nil }
+        }
+    }
+
+    private var isChoosing: Binding<Bool> { Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } }) }
+    private var hasNotice: Binding<Bool> { Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }) }
+
+    private var micBar: some View {
+        VStack(spacing: 10) {
+            if listener.isListening {
+                Text(listener.text.isEmpty ? "Đang nghe, mời bạn nói" : listener.text)
+                    .font(.title3)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+            HStack(spacing: 24) {
+                Button { typing = true } label: {
+                    Image(systemName: "keyboard").font(.title2).frame(width: 48, height: 48)
+                }
+                .accessibilityLabel("Gõ câu lệnh")
+                .disabled(listener.isListening)
+                Button(action: toggleMic) {
+                    Image(systemName: listener.isListening ? "stop.fill" : "mic.fill")
+                        .font(.system(size: 30, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 76, height: 76)
+                        .background(listener.isListening ? Color.red : Color.accentColor, in: Circle())
+                }
+                .accessibilityLabel(listener.isListening ? "Dừng nghe" : "Nói để ghi việc")
+                Color.clear.frame(width: 48, height: 48)
+            }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+    }
+
+    private func toggleMic() {
+        if listener.isListening { listener.finish() } else { startMic() }
+    }
+
+    private func startMic() {
+        Speaker.stop()
+        Task { await listener.start { handle($0) } }
+    }
+
+    private func openMicIfAsked() {
+        guard ready, router.wantsMic else { return }
+        router.wantsMic = false
+        startMic()
+    }
+
+    private func handle(_ sentence: String) {
+        switch VietParser().parse(sentence) {
+        case .empty:
+            notice = "Chưa có nội dung để ghi."
+        case .add(let items):
+            drafts = DraftList(items: items)
+        case .agenda(let day):
+            let text = store.agenda(for: day)
+            agenda = Agenda(text: text)
+            Speaker.say(text)
+        case .complete(let name):
+            let found = store.matches(for: name)
+            if found.isEmpty {
+                notice = "Không thấy việc \"\(name)\" trong danh sách."
+            } else if found.count == 1 {
+                markDone(found[0])
+            } else {
+                choosing = DoneChoice(options: Array(found.prefix(6)))
+            }
+        }
+    }
+
+    private func markDone(_ r: EKReminder) {
+        report {
+            try store.setDone(r, true)
+            notice = "Đã đánh dấu xong: \(r.title ?? "")"
+        }
+    }
+
+    private func report(_ work: () throws -> Void) {
+        do {
+            try work()
+            Task { await store.reload() }
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+}
+
+private struct DraftList: Identifiable { let id = UUID(); let items: [ParsedItem] }
+private struct Agenda: Identifiable { let id = UUID(); let text: String }
+private struct DoneChoice { let options: [EKReminder] }
+
+private struct AgendaView: View {
+    let text: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(text).font(.title3).lineSpacing(6).frame(maxWidth: .infinity, alignment: .leading).padding()
+            }
+            .toolbar { Button("Đóng") { dismiss() } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
