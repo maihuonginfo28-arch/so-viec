@@ -3,10 +3,9 @@ import SwiftUI
 
 typealias Report = (() throws -> Void) -> Void
 
-struct TodayView<Bar: View>: View {
+struct TodayView: View {
     @EnvironmentObject private var store: Store
     let report: Report
-    @ViewBuilder let bar: Bar
 
     var body: some View {
         let today = Calendar.current.startOfDay(for: Date())
@@ -39,8 +38,6 @@ struct TodayView<Bar: View>: View {
                 }
             }
             .navigationTitle(today.dayText)
-            // Phải gắn vào List: gắn ngoài NavigationStack thì iOS 18 không chừa chỗ, dòng cuối bị che.
-            .safeAreaInset(edge: .bottom, spacing: 0) { bar }
             .refreshable { await store.reload() }
         }
     }
@@ -93,10 +90,9 @@ private struct TaskRow: View {
     }
 }
 
-struct AppointmentsView<Bar: View>: View {
+struct AppointmentsView: View {
     @EnvironmentObject private var store: Store
     let report: Report
-    @ViewBuilder let bar: Bar
 
     var body: some View {
         let byDay = Dictionary(grouping: store.events) { Calendar.current.startOfDay(for: $0.startDate) }
@@ -122,8 +118,6 @@ struct AppointmentsView<Bar: View>: View {
                 }
             }
             .navigationTitle("Lịch hẹn")
-            // Phải gắn vào List: gắn ngoài NavigationStack thì iOS 18 không chừa chỗ, dòng cuối bị che.
-            .safeAreaInset(edge: .bottom, spacing: 0) { bar }
             .refreshable { await store.reload() }
         }
     }

@@ -18,9 +18,11 @@ struct RootView: View {
 
     var body: some View {
         TabView {
-            TodayView(report: report) { micBar }
+            TodayView(report: report)
+                .safeAreaInset(edge: .bottom) { micBar }
                 .tabItem { Label("Hôm nay", systemImage: "checklist") }
-            AppointmentsView(report: report) { micBar }
+            AppointmentsView(report: report)
+                .safeAreaInset(edge: .bottom) { micBar }
                 .tabItem { Label("Lịch hẹn", systemImage: "calendar") }
             SettingsView()
                 .tabItem { Label("Cài đặt", systemImage: "gearshape") }
