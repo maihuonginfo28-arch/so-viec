@@ -27,7 +27,7 @@ final class SoViecUITests: XCTestCase {
         capture("4-lich-hen")
 
         app.tabBars.buttons["Hôm nay"].tap()
-        say("Xong việc gọi xưởng gỗ")
+        say("Xong việc gọi xưởng gỗ", review: false)
         XCTAssertTrue(app.staticTexts["Đã đánh dấu xong: Gọi xưởng gỗ"].waitForExistence(timeout: 15))
         capture("4b-bao-xong")
         app.buttons["Hoàn tác"].tap()
@@ -100,7 +100,7 @@ final class SoViecUITests: XCTestCase {
         app.launch()
     }
 
-    private func say(_ sentence: String) {
+    private func say(_ sentence: String, review: Bool = true) {
         let keyboard = app.buttons.matching(identifier: "Gõ câu lệnh").firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 30))
         keyboard.tap()
@@ -108,7 +108,7 @@ final class SoViecUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.typeText(sentence)
         app.alerts.buttons["Ghi"].tap()
-        _ = app.buttons["Lưu"].waitForExistence(timeout: 5)
+        if review { _ = app.buttons["Lưu"].waitForExistence(timeout: 5) }
     }
 
     private func capture(_ name: String) {
