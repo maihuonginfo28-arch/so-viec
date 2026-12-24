@@ -17,8 +17,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.theodo.soviec
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "1.1"
+        CURRENT_PROJECT_VERSION: "2"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -32,6 +32,9 @@ targets:
         CFBundleDevelopmentRegion: vi
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        INAlternativeAppNames:
+          - INAlternativeAppName: Ghi việc
+          - INAlternativeAppName: Sổ công việc
         ITSAppUsesNonExemptEncryption: false
         NSMicrophoneUsageDescription: Sổ Việc nghe câu bạn nói để ghi việc và lịch hẹn.
         NSSpeechRecognitionUsageDescription: Sổ Việc chuyển câu bạn nói thành chữ. Âm thanh có thể được gửi tới Apple để nhận dạng.

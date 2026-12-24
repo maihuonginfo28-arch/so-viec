@@ -33,6 +33,7 @@ struct RootView: View {
         .onChange(of: router.wantsMic) { openMicIfAsked() }
         .onChange(of: phase) {
             if phase == .active, ready { Task { await store.requestAccess() } }
+            openMicIfAsked()
             if phase == .background { listener.cancel() }
         }
         .sheet(item: $drafts) { ConfirmView(drafts: $0.items) { notice = $0 } }
@@ -97,8 +98,12 @@ struct RootView: View {
     }
 
     private func openMicIfAsked() {
-        guard ready, router.wantsMic else { return }
+        // iOS không cho bật micro khi app chưa hiện hẳn, nên chờ tới lúc app hoạt động.
+        guard ready, phase == .active, router.wantsMic else { return }
         router.wantsMic = false
+        // Đang xem lại một mục chưa lưu thì giữ nguyên, không nghe đè lên.
+        guard drafts == nil else { return }
+        agenda = nil
         startMic()
     }
 

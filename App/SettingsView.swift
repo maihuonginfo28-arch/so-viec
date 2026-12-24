@@ -51,6 +51,14 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    Text("1. Mở app Phím tắt, bấm +, thêm tác vụ Mở micro Sổ Việc rồi lưu.")
+                    Text("2. Mở Cài đặt của iPhone > Trợ năng > Cảm ứng > Chạm vào mặt sau > Chạm hai lần.")
+                    Text("3. Chọn phím tắt vừa tạo. Từ đó, gõ hai lần vào mặt sau iPhone là app nghe ngay.")
+                } header: {
+                    Text("Ghi nhanh, không cần Siri")
+                }
+
                 Section("Dùng với Siri") {
                     Text("\"Hey Siri, ghi vào Sổ Việc\", rồi đọc việc hoặc lịch hẹn.")
                     Text("\"Hey Siri, đọc Sổ Việc\" để nghe việc và lịch hẹn hôm nay.")
