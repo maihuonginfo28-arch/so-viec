@@ -1,10 +1,10 @@
 name: build
 on:
   push:
-    branches: [main]
+    branches: [main, tai-hien-loi]
   workflow_dispatch:
 concurrency:
-  group: build
+  group: build-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: write
@@ -13,6 +13,7 @@ env:
   XCODEGEN: (brew install xcodegen || (sleep 20; brew install xcodegen) || (sleep 60; brew install xcodegen)) && xcodegen generate
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -33,7 +34,8 @@ jobs:
           gh release view ban-thu >/dev/null 2>&1 || gh release create ban-thu --prerelease --title "Bản dùng thử" --notes "File cài Sổ Việc, chưa ký."
           gh release upload ban-thu out/SoViec.ipa --clobber
   ui-test:
-    runs-on: xcode-27
+    # Máy này còn iPhone giả lập iOS 18, đúng bản đang dùng.
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +66,6 @@ jobs:
           xcrun simctl io "$DEVICE" screenshot cuoi.png || true
           mkdir -p anh && xcrun xcresulttool export attachments --path kq.xcresult --output-path anh || true
           cp cuoi.png anh/ || true
-          zip -qr anh.zip anh
+          zip -qr "anh-$GITHUB_REF_NAME.zip" anh
           gh release view anh-thu >/dev/null 2>&1 || gh release create anh-thu --prerelease --title "Ảnh màn hình thử app" --notes "Ảnh từ iPhone giả lập."
-          gh release upload anh-thu anh.zip --clobber
+          gh release upload anh-thu "anh-$GITHUB_REF_NAME.zip" --clobber
