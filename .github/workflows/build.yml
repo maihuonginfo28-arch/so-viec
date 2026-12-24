@@ -14,7 +14,12 @@ env:
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
-    runs-on: xcode-27
+    # Máy Mac của GitHub có lúc phải xếp hàng lâu, nên gọi hai loại máy, máy nào rảnh trước thì làm.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -38,20 +43,24 @@ jobs:
     env:
       ONLY: ${{ github.ref_name == 'hai-lich' && '-only-testing:SoViecUITests/SoViecUITests/testAppointmentIsSavedInTwoCalendars' || '' }}
     # Máy này còn iPhone giả lập iOS 18, đúng bản đang dùng.
-    runs-on: macos-15
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - run: eval "$XCODEGEN"
       - name: Khởi động iPhone giả lập
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: |
           xcrun simctl list devices available | grep -E '^--|iPhone'
           DEVICE=$(xcrun simctl list -j | python3 .github/chon-may.py)
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$DEVICE" -b
       - name: Dựng app và cấp quyền
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: |
           xcodebuild -project SoViec.xcodeproj -scheme SoViec -destination "id=$DEVICE" \
             -derivedDataPath build build-for-testing
@@ -69,6 +78,6 @@ jobs:
           xcrun simctl io "$DEVICE" screenshot cuoi.png || true
           mkdir -p anh && xcrun xcresulttool export attachments --path kq.xcresult --output-path anh || true
           cp cuoi.png anh/ || true
-          zip -qr "anh-$GITHUB_REF_NAME.zip" anh
+          zip -qr "anh-$GITHUB_REF_NAME-${{ matrix.os }}.zip" anh
           gh release view anh-thu >/dev/null 2>&1 || gh release create anh-thu --prerelease --title "Ảnh màn hình thử app" --notes "Ảnh từ iPhone giả lập."
-          gh release upload anh-thu "anh-$GITHUB_REF_NAME.zip" --clobber
+          gh release upload anh-thu "anh-$GITHUB_REF_NAME-${{ matrix.os }}.zip" --clobber
