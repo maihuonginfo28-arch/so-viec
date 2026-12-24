@@ -86,7 +86,7 @@ final class SoViecUITests: XCTestCase {
 
         relaunch([])
         app.tabBars.buttons["Cài đặt"].tap()
-        XCTAssertTrue(app.staticTexts["Lưu thêm bản sao vào"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Lưu thêm vào"].waitForExistence(timeout: 15))
         capture("9-cai-dat-hai-lich")
     }
 

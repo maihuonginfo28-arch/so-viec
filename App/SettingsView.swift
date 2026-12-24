@@ -18,7 +18,7 @@ struct SettingsView: View {
                     Picker("Lịch hẹn lưu vào", selection: calendarChoice) {
                         ForEach(store.writableCalendars, id: \.calendarIdentifier) { Text(name($0)).tag($0.calendarIdentifier) }
                     }
-                    Picker("Lưu thêm bản sao vào", selection: copyChoice) {
+                    Picker("Lưu thêm vào", selection: copyChoice) {
                         Text("Không").tag("")
                         ForEach(store.writableCalendars.filter { $0.calendarIdentifier != calendarChoice.wrappedValue },
                                 id: \.calendarIdentifier) { Text(name($0)).tag($0.calendarIdentifier) }
@@ -43,7 +43,7 @@ struct SettingsView: View {
                     Text("1. Mở Cài đặt của iPhone > Ứng dụng > Lịch > Tài khoản Lịch > Thêm tài khoản.")
                     Text("2. Chọn Microsoft Exchange cho email công ty, hoặc Outlook.com cho email cá nhân.")
                     Text("3. Đăng nhập và bật Lịch.")
-                    Text("4. Quay lại đây, chọn lịch Outlook ở mục Lịch hẹn lưu vào, hoặc ở mục Lưu thêm bản sao vào nếu muốn có ở cả hai nơi.")
+                    Text("4. Quay lại đây, chọn lịch Outlook ở mục Lịch hẹn lưu vào, hoặc ở mục Lưu thêm vào nếu muốn có ở cả hai nơi.")
                 } header: {
                     Text("Nối lịch Outlook")
                 }
