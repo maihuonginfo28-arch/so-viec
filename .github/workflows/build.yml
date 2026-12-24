@@ -42,7 +42,7 @@ jobs:
         timeout-minutes: 8
         run: |
           xcrun simctl list devices available | grep -E '^--|iPhone'
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']][0])")
+          DEVICE=$(xcrun simctl list -j | python3 .github/chon-may.py)
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$DEVICE" -b
       - name: Dựng app và cấp quyền

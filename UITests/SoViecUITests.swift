@@ -37,6 +37,20 @@ final class SoViecUITests: XCTestCase {
         capture("5-cai-dat")
     }
 
+    /// Lỗi Théo gặp trên iOS 18: cuộn hết danh sách mà dòng cuối vẫn nằm dưới thanh micro.
+    func testLastRowIsNotHiddenByMicBar() {
+        say((1...20).map { "nhắc tôi kiểm mẫu số \($0)" }.joined(separator: ", "))
+        app.buttons["Lưu"].tap()
+        XCTAssertTrue(app.buttons["Lưu"].waitForNonExistence(timeout: 20))
+        let row = app.buttons.containing(NSPredicate(format: "label == 'Kiểm mẫu số 9'")).firstMatch
+        for _ in 0..<6 { app.swipeUp(velocity: .fast) }
+        sleep(3)
+        capture("6-cuoi-danh-sach")
+        XCTAssertTrue(row.exists, "Phải cuộn được tới dòng cuối")
+        let mic = app.buttons["Nói để ghi việc"].firstMatch
+        XCTAssertLessThanOrEqual(row.frame.maxY, mic.frame.minY, "Dòng cuối bị thanh micro che")
+    }
+
     private func say(_ sentence: String) {
         let keyboard = app.buttons.matching(identifier: "Gõ câu lệnh").firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 30))
