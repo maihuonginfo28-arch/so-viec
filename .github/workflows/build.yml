@@ -1,7 +1,16 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: build
+  cancel-in-progress: true
 permissions:
-  contents: read
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+  XCODEGEN: (brew install xcodegen || (sleep 20; brew install xcodegen) || (sleep 60; brew install xcodegen)) && xcodegen generate
 jobs:
   build:
     runs-on: xcode-27
@@ -11,42 +20,50 @@ jobs:
       - name: Kiểm tra phần hiểu tiếng Việt
         run: swift test --package-path VietParser
       - name: Tạo project
-        run: (brew install xcodegen || (sleep 20; brew install xcodegen) || (sleep 60; brew install xcodegen)) && xcodegen generate
+        run: eval "$XCODEGEN"
       - name: Đóng gói app chưa ký
         run: |
-          xcodebuild -project SoViec.xcodeproj -scheme SoViec -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project SoViec.xcodeproj -target SoViec -configuration Release \
+            -sdk iphoneos SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO build
           mkdir -p out/Payload
-          cp -R build/Build/Products/Release-iphoneos/SoViec.app out/Payload/
+          cp -R build/Release-iphoneos/SoViec.app out/Payload/
           (cd out && zip -qr SoViec.ipa Payload)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SoViec-ipa
-          path: out/SoViec.ipa
-  screenshot:
+      - name: Đưa file cài vào bản phát hành riêng tư
+        run: |
+          gh release view ban-thu >/dev/null 2>&1 || gh release create ban-thu --prerelease --title "Bản dùng thử" --notes "File cài Sổ Việc, chưa ký."
+          gh release upload ban-thu out/SoViec.ipa --clobber
+  ui-test:
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: (brew install xcodegen || (sleep 20; brew install xcodegen) || (sleep 60; brew install xcodegen)) && xcodegen generate
-      - name: Mở app trên iPhone giả lập và chụp màn hình
+      - run: eval "$XCODEGEN"
+      - name: Khởi động iPhone giả lập
+        timeout-minutes: 8
         run: |
-          set -eo pipefail
-          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']][-1])")
-          xcrun simctl boot "$DEVICE"
-          xcodebuild -project SoViec.xcodeproj -scheme SoViec -configuration Debug \
-            -destination "id=$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+          xcrun simctl list devices available | grep -E '^--|iPhone'
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']][0])")
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$DEVICE" -b
+      - name: Dựng app và cấp quyền
+        timeout-minutes: 12
+        run: |
+          xcodebuild -project SoViec.xcodeproj -scheme SoViec -destination "id=$DEVICE" \
+            -derivedDataPath build build-for-testing
           xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/SoViec.app
           xcrun simctl privacy "$DEVICE" grant calendar com.theodo.soviec
           xcrun simctl privacy "$DEVICE" grant reminders com.theodo.soviec
-          xcrun simctl launch "$DEVICE" com.theodo.soviec
-          sleep 20
-          xcrun simctl io "$DEVICE" screenshot screen.png
-          xcrun simctl spawn "$DEVICE" launchctl list | grep com.theodo.soviec
-      - uses: actions/upload-artifact@v4
+      - name: Thử app như người dùng
+        timeout-minutes: 12
+        run: |
+          xcodebuild -project SoViec.xcodeproj -scheme SoViec -destination "id=$DEVICE" \
+            -derivedDataPath build -resultBundlePath kq.xcresult test-without-building
+      - name: Lưu ảnh màn hình
         if: always()
-        with:
-          name: man-hinh
-          path: screen.png
+        run: |
+          xcrun simctl io "$DEVICE" screenshot cuoi.png || true
+          mkdir -p anh && xcrun xcresulttool export attachments --path kq.xcresult --output-path anh || true
+          cp cuoi.png anh/ || true
+          zip -qr anh.zip anh
+          gh release view anh-thu >/dev/null 2>&1 || gh release create anh-thu --prerelease --title "Ảnh màn hình thử app" --notes "Ảnh từ iPhone giả lập."
+          gh release upload anh-thu anh.zip --clobber

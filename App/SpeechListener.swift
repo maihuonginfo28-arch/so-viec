@@ -43,10 +43,10 @@ final class SpeechListener: ObservableObject {
         isListening = true
         session += 1
         let current = session
-        task = recognizer.recognitionTask(with: request) { result, error in
+        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let heard = result?.bestTranscription.formattedString
             let ended = (result?.isFinal ?? false) || error != nil
-            Task { @MainActor [weak self] in self?.receive(heard, ended: ended, session: current) }
+            Task { @MainActor in self?.receive(heard, ended: ended, session: current) }
         }
         waitForSilence(seconds: 8)
     }

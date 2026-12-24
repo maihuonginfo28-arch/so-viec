@@ -37,3 +37,21 @@ targets:
         NSSpeechRecognitionUsageDescription: Sổ Việc chuyển câu bạn nói thành chữ. Âm thanh có thể được gửi tới Apple để nhận dạng.
         NSRemindersFullAccessUsageDescription: Sổ Việc lưu checklist vào ứng dụng Lời nhắc để iPhone nhắc bạn đúng giờ.
         NSCalendarsFullAccessUsageDescription: Sổ Việc lưu và hiển thị lịch hẹn trong Lịch Apple, gồm cả lịch Outlook bạn đã thêm.
+  SoViecUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: SoViec
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.theodo.soviec.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  SoViec:
+    build:
+      targets:
+        SoViec: all
+    test:
+      targets: [SoViecUITests]
