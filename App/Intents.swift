@@ -22,7 +22,8 @@ struct AddBySiriIntent: AppIntent {
         case .complete(let name):
             let found = store.matches(for: name)
             guard found.count == 1 else {
-                return .result(dialog: found.isEmpty ? "Không thấy việc \(name)." : "Có \(found.count) việc giống tên này, bạn mở app để chọn nhé.")
+                let reply = found.isEmpty ? "Không thấy việc \(name)." : "Có \(found.count) việc giống tên này, bạn mở app để chọn nhé."
+                return .result(dialog: "\(reply)")
             }
             try store.setDone(found[0], true)
             return .result(dialog: "Đã đánh dấu xong: \(found[0].title ?? name).")
