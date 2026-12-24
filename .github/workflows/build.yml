@@ -24,3 +24,29 @@ jobs:
         with:
           name: SoViec-ipa
           path: out/SoViec.ipa
+  screenshot:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - name: Mở app trên iPhone giả lập và chụp màn hình
+        run: |
+          set -eo pipefail
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if 'iPhone' in x['name']][-1])")
+          xcrun simctl boot "$DEVICE"
+          xcodebuild -project SoViec.xcodeproj -scheme SoViec -configuration Debug \
+            -destination "id=$DEVICE" -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" build/Build/Products/Debug-iphonesimulator/SoViec.app
+          xcrun simctl privacy "$DEVICE" grant calendar com.theodo.soviec
+          xcrun simctl privacy "$DEVICE" grant reminders com.theodo.soviec
+          xcrun simctl launch "$DEVICE" com.theodo.soviec
+          sleep 20
+          xcrun simctl io "$DEVICE" screenshot screen.png
+          xcrun simctl spawn "$DEVICE" launchctl list | grep com.theodo.soviec
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: man-hinh
+          path: screen.png
