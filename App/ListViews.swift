@@ -6,7 +6,11 @@ typealias Report = (() throws -> Void) -> Void
 struct TodayView<Bar: View>: View {
     @EnvironmentObject private var store: Store
     let report: Report
+    let toggle: (EKReminder) -> Void
     @ViewBuilder let bar: Bar
+    @AppStorage("hideLater") private var hideLater = false
+    @AppStorage("hideUndated") private var hideUndated = false
+    @AppStorage("hideDone") private var hideDone = false
 
     var body: some View {
         let today = Calendar.current.startOfDay(for: Date())
@@ -22,14 +26,18 @@ struct TodayView<Bar: View>: View {
                 if !store.canReminders && store.loaded {
                     AccessRow(text: "Sổ Việc cần quyền dùng Lời nhắc để lưu checklist.")
                 }
+                if store.loaded && store.canReminders {
+                    Section { Summary(left: overdue.count + now.count, done: store.doneToday.count,
+                                      events: events.count, overdue: overdue.count) }
+                }
                 if !events.isEmpty {
                     Section("Lịch hẹn hôm nay") { ForEach(events, id: \.rowID) { EventRow(event: $0) } }
                 }
-                section("Quá hạn", overdue, showDay: true)
+                section("Quá hạn", overdue, showDay: true, late: true)
                 section("Việc hôm nay", now)
-                section("Sắp tới", later, showDay: true)
-                section("Chưa có ngày", undated)
-                section("Đã xong hôm nay", store.doneToday)
+                section("Sắp tới", later, showDay: true, hidden: $hideLater)
+                section("Chưa có ngày", undated, hidden: $hideUndated)
+                section("Đã xong hôm nay", store.doneToday, hidden: $hideDone)
                 if store.loaded && store.canReminders && store.open.isEmpty && events.isEmpty && store.doneToday.isEmpty {
                     Section("Thử nói") {
                         Text("Nhắc tôi gửi báo giá lúc 9 giờ sáng mai")
@@ -46,23 +54,76 @@ struct TodayView<Bar: View>: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ rows: [EKReminder], showDay: Bool = false) -> some View {
+    private func section(_ title: String, _ rows: [EKReminder], showDay: Bool = false, late: Bool = false,
+                         hidden: Binding<Bool>? = nil) -> some View {
         if !rows.isEmpty {
-            Section(title) {
-                ForEach(rows, id: \.calendarItemIdentifier) { r in
-                    TaskRow(reminder: r, showDay: showDay) { report { try store.setDone(r, !r.isCompleted) } }
-                        .swipeActions {
-                            Button("Xóa", role: .destructive) { report { try store.delete(r) } }
+            Section {
+                if hidden?.wrappedValue != true {
+                    ForEach(rows, id: \.calendarItemIdentifier) { r in
+                        TaskRow(reminder: r, showDay: showDay, late: late) { toggle(r) }
+                            .swipeActions {
+                                Button("Xóa", role: .destructive) { report { try store.delete(r) } }
+                            }
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                Button(r.isCompleted ? "Chưa xong" : "Xong") { toggle(r) }.tint(.green)
+                            }
+                    }
+                }
+            } header: {
+                if let hidden {
+                    // Nhóm dài gập lại được, để việc hôm nay không bị đẩy xuống xa.
+                    Button { withAnimation { hidden.wrappedValue.toggle() } } label: {
+                        HStack {
+                            Text("\(title) (\(rows.count))")
+                            Spacer()
+                            Image(systemName: hidden.wrappedValue ? "chevron.right" : "chevron.down")
                         }
+                    }
+                    .foregroundStyle(.secondary)
+                    .accessibilityHint(hidden.wrappedValue ? "Bấm để mở nhóm" : "Bấm để gập nhóm")
+                } else {
+                    Text(late ? "\(title) (\(rows.count))" : title)
                 }
             }
         }
     }
 }
 
+/// Một dòng tóm tắt ở đầu trang: còn bao nhiêu việc, đã xong được bao nhiêu.
+private struct Summary: View {
+    let left: Int
+    let done: Int
+    let events: Int
+    let overdue: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.headline)
+            if left + done > 0 { ProgressView(value: Double(done), total: Double(left + done)) }
+            if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: String {
+        if left > 0 { return "Còn \(left) việc cần làm hôm nay" }
+        return done > 0 ? "Đã xong hết việc hôm nay" : "Hôm nay chưa có việc nào"
+    }
+
+    private var detail: String {
+        var parts: [String] = []
+        if done > 0 { parts.append("Đã xong \(done)") }
+        if overdue > 0 { parts.append("\(overdue) việc quá hạn") }
+        if events > 0 { parts.append("\(events) lịch hẹn") }
+        return parts.joined(separator: ", ")
+    }
+}
+
 private struct TaskRow: View {
     let reminder: EKReminder
     let showDay: Bool
+    var late = false
     let toggle: () -> Void
 
     var body: some View {
@@ -75,7 +136,8 @@ private struct TaskRow: View {
                     Text(reminder.title ?? "")
                         .strikethrough(reminder.isCompleted)
                         .foregroundStyle(reminder.isCompleted ? Color.secondary : Color.primary)
-                    if let when { Text(when).font(.subheadline).foregroundStyle(.secondary) }
+                        .lineLimit(3)
+                    if let when { Text(when).font(.subheadline).foregroundStyle(late ? Color.red : Color.secondary) }
                 }
                 Spacer(minLength: 0)
             }
@@ -134,9 +196,13 @@ private struct EventRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(event.isAllDay ? "Cả ngày" : event.startDate.timeText)
-                .font(.body.monospacedDigit())
-                .frame(width: 72, alignment: .leading)
+            // Chấm màu của lịch, giống trong ứng dụng Lịch, để phân biệt Outlook với iCloud.
+            HStack(spacing: 6) {
+                Circle().fill(event.calendar.map { Color(cgColor: $0.cgColor) } ?? Color.accentColor)
+                    .frame(width: 9, height: 9)
+                Text(event.isAllDay ? "Cả ngày" : event.startDate.timeText).font(.body.monospacedDigit())
+            }
+            .frame(width: 86, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title ?? "")
                 if let c = event.calendar {

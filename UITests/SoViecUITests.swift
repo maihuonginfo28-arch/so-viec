@@ -29,7 +29,10 @@ final class SoViecUITests: XCTestCase {
         app.tabBars.buttons["Hôm nay"].tap()
         say("Xong việc gọi xưởng gỗ")
         XCTAssertTrue(app.staticTexts["Đã đánh dấu xong: Gọi xưởng gỗ"].waitForExistence(timeout: 15))
-        app.buttons["Đóng"].tap()
+        capture("4b-bao-xong")
+        app.buttons["Hoàn tác"].tap()
+        XCTAssertTrue(app.staticTexts["Còn 1 việc cần làm hôm nay"].waitForExistence(timeout: 15)
+            || app.buttons.containing(NSPredicate(format: "label CONTAINS 'Gọi xưởng gỗ'")).firstMatch.exists)
 
         app.tabBars.buttons["Cài đặt"].tap()
         XCTAssertTrue(app.staticTexts["Nối lịch Outlook"].waitForExistence(timeout: 10)
