@@ -65,13 +65,15 @@ struct ConfirmView: View {
     }
 
     private func save() {
-        // Mục đã lưu được bỏ khỏi danh sách, để bấm Lưu lại không tạo trùng.
-        while let d = items.first {
+        for (index, d) in items.enumerated() {
             do {
                 try store.save(d.parsed)
-                if items.count > 1 { items.removeFirst() } else { break }
             } catch {
+                // Mục đã lưu được bỏ khỏi danh sách, để bấm Lưu lại không tạo trùng.
+                // Chỉ sửa danh sách một lần: bỏ từng mục khi đang lưu làm app thoát đột ngột.
+                items = Array(items.dropFirst(index))
                 problem = error.localizedDescription
+                Task { await store.reload() }
                 return
             }
         }

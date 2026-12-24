@@ -14,11 +14,12 @@ struct RootView: View {
     @State private var typing = false
     @State private var typed = ""
     @State private var notice: String?
+    @State private var toast: Toast?
     @State private var ready = false
 
     var body: some View {
         TabView {
-            TodayView(report: report) { micBar }
+            TodayView(report: report, toggle: toggleDone) { micBar }
                 .tabItem { Label("Hôm nay", systemImage: "checklist") }
             AppointmentsView(report: report) { micBar }
                 .tabItem { Label("Lịch hẹn", systemImage: "calendar") }
@@ -58,12 +59,24 @@ struct RootView: View {
     private var hasNotice: Binding<Bool> { Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }) }
 
     private var micBar: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             if listener.isListening {
                 Text(listener.text.isEmpty ? "Đang nghe, mời bạn nói" : listener.text)
                     .font(.title3)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
+            } else if let toast {
+                // Báo xong ngay trên thanh, tự ẩn, không bắt bấm Đóng. Lỡ tay thì bấm Hoàn tác.
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Text(toast.text).font(.subheadline).lineLimit(2)
+                    Spacer(minLength: 8)
+                    Button("Hoàn tác") { undo(toast) }.font(.subheadline.weight(.semibold))
+                }
+                .task(id: toast.id) {
+                    try? await Task.sleep(for: .seconds(5))
+                    if !Task.isCancelled { withAnimation { self.toast = nil } }
+                }
             }
             HStack(spacing: 24) {
                 Button { typing = true } label: {
@@ -73,9 +86,10 @@ struct RootView: View {
                 .disabled(listener.isListening)
                 Button(action: toggleMic) {
                     Image(systemName: listener.isListening ? "stop.fill" : "mic.fill")
-                        .font(.system(size: 30, weight: .semibold))
+                        .font(.system(size: 26, weight: .semibold))
+                        .symbolEffect(.pulse, isActive: listener.isListening)
                         .foregroundStyle(.white)
-                        .frame(width: 76, height: 76)
+                        .frame(width: 64, height: 64)
                         .background(listener.isListening ? Color.red : Color.accentColor, in: Circle())
                 }
                 .accessibilityLabel(listener.isListening ? "Dừng nghe" : "Nói để ghi việc")
@@ -83,9 +97,10 @@ struct RootView: View {
             }
         }
         .padding(.horizontal)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
         .background(.bar)
+        .sensoryFeedback(.success, trigger: toast?.id)
     }
 
     private func toggleMic() {
@@ -132,8 +147,22 @@ struct RootView: View {
     private func markDone(_ r: EKReminder) {
         report {
             try store.setDone(r, true)
-            notice = "Đã đánh dấu xong: \(r.title ?? "")"
+            withAnimation { toast = Toast(text: "Đã đánh dấu xong: \(r.title ?? "")", reminder: r) }
         }
+    }
+
+    private func toggleDone(_ r: EKReminder) {
+        if r.isCompleted {
+            toast = nil
+            report { try store.setDone(r, false) }
+        } else {
+            markDone(r)
+        }
+    }
+
+    private func undo(_ t: Toast) {
+        withAnimation { toast = nil }
+        report { try store.setDone(t.reminder, false) }
     }
 
     private func report(_ work: () throws -> Void) {
@@ -148,6 +177,7 @@ struct RootView: View {
 
 private struct DraftList: Identifiable { let id = UUID(); let items: [ParsedItem] }
 private struct Agenda: Identifiable { let id = UUID(); let text: String }
+private struct Toast { let id = UUID(); let text: String; let reminder: EKReminder }
 private struct DoneChoice { let options: [EKReminder] }
 
 private struct AgendaView: View {

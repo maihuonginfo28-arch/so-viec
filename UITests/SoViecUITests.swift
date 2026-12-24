@@ -27,9 +27,12 @@ final class SoViecUITests: XCTestCase {
         capture("4-lich-hen")
 
         app.tabBars.buttons["Hôm nay"].tap()
-        say("Xong việc gọi xưởng gỗ")
+        say("Xong việc gọi xưởng gỗ", review: false)
         XCTAssertTrue(app.staticTexts["Đã đánh dấu xong: Gọi xưởng gỗ"].waitForExistence(timeout: 15))
-        app.buttons["Đóng"].tap()
+        capture("4b-bao-xong")
+        app.buttons["Hoàn tác"].tap()
+        XCTAssertTrue(app.staticTexts["Còn 1 việc cần làm hôm nay"].waitForExistence(timeout: 15)
+            || app.buttons.containing(NSPredicate(format: "label CONTAINS 'Gọi xưởng gỗ'")).firstMatch.exists)
 
         app.tabBars.buttons["Cài đặt"].tap()
         XCTAssertTrue(app.staticTexts["Nối lịch Outlook"].waitForExistence(timeout: 10)
@@ -51,7 +54,53 @@ final class SoViecUITests: XCTestCase {
         XCTAssertLessThanOrEqual(row.frame.maxY, mic.frame.minY, "Dòng cuối bị thanh micro che")
     }
 
-    private func say(_ sentence: String) {
+    /// Lưu ở hai lịch: app hiện một dòng, thực tế có hai bản, xóa một lần là hết cả hai.
+    func testAppointmentIsSavedInTwoCalendars() {
+        relaunch(["thu-hai-lich"])
+        say("Đặt lịch gặp khách Pháp lúc 10 giờ sáng mai")
+        app.buttons["Lưu"].tap()
+        app.tabBars.buttons["Lịch hẹn"].tap()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 15))
+        XCTAssertEqual(rows.count, 1, "Hai bản phải gộp thành một dòng")
+        capture("7-hai-lich-mot-dong")
+
+        // Tắt bản sao riêng cho lần mở này thì thấy đủ hai bản.
+        let noCopy = ["-copyCalendarID", ""]
+        relaunch(noCopy)
+        app.tabBars.buttons["Lịch hẹn"].tap()
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 15), "Phải có bản sao ở lịch thứ hai")
+        capture("8-du-hai-ban")
+
+        relaunch([])
+        app.tabBars.buttons["Lịch hẹn"].tap()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 15))
+        rows.firstMatch.swipeLeft()
+        app.buttons["Xóa"].tap()
+        XCTAssertTrue(rows.firstMatch.waitForNonExistence(timeout: 15))
+
+        relaunch(noCopy)
+        app.tabBars.buttons["Lịch hẹn"].tap()
+        XCTAssertTrue(app.navigationBars["Lịch hẹn"].waitForExistence(timeout: 15))
+        sleep(3)
+        XCTAssertEqual(rows.count, 0, "Xóa phải xóa cả bản sao")
+
+        relaunch([])
+        app.tabBars.buttons["Cài đặt"].tap()
+        XCTAssertTrue(app.staticTexts["Lưu thêm vào"].waitForExistence(timeout: 15))
+        capture("9-cai-dat-hai-lich")
+    }
+
+    private var rows: XCUIElementQuery {
+        app.cells.containing(NSPredicate(format: "label CONTAINS 'ặp khách Pháp'"))
+    }
+
+    private func relaunch(_ arguments: [String]) {
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+    }
+
+    private func say(_ sentence: String, review: Bool = true) {
         let keyboard = app.buttons.matching(identifier: "Gõ câu lệnh").firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 30))
         keyboard.tap()
@@ -59,7 +108,7 @@ final class SoViecUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.typeText(sentence)
         app.alerts.buttons["Ghi"].tap()
-        _ = app.buttons["Lưu"].waitForExistence(timeout: 5)
+        if review { _ = app.buttons["Lưu"].waitForExistence(timeout: 5) }
     }
 
     private func capture(_ name: String) {

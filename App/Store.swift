@@ -11,6 +11,7 @@ final class Store: ObservableObject {
 
     enum Key {
         static let eventCalendar = "eventCalendarID"
+        static let copyCalendar = "copyCalendarID"
         static let reminderList = "reminderListID"
         static let alertMinutes = "alertMinutes"
         static let briefOn = "briefOn"
@@ -53,6 +54,20 @@ final class Store: ObservableObject {
     func requestAccess() async {
         canReminders = (try? await ek.requestFullAccessToReminders()) ?? false
         canCalendar = (try? await ek.requestFullAccessToEvents()) ?? false
+        #if DEBUG
+        // Chỉ dùng khi thử app: iPhone giả lập có sẵn đúng một lịch, nên tạo thêm lịch thứ hai.
+        if canCalendar, ProcessInfo.processInfo.arguments.contains("thu-hai-lich"),
+           !writableCalendars.contains(where: { $0.title == "Lịch thử" }), let main = eventCalendar {
+            let second = EKCalendar(for: .event, eventStore: ek)
+            second.title = "Lịch thử"
+            second.source = main.source
+            defaults.set(main.calendarIdentifier, forKey: Key.eventCalendar)
+            do {
+                try ek.saveCalendar(second, commit: true)
+                defaults.set(second.calendarIdentifier, forKey: Key.copyCalendar)
+            } catch { print("Không tạo được lịch thử: \(error)") }
+        }
+        #endif
         await reload()
     }
 
@@ -70,6 +85,13 @@ final class Store: ObservableObject {
         let saved = defaults.string(forKey: Key.eventCalendar)
         return writableCalendars.first { $0.calendarIdentifier == saved }
             ?? ek.defaultCalendarForNewEvents ?? writableCalendars.first
+    }
+
+    /// Lịch thứ hai để lưu kèm một bản sao, ví dụ iCloud là chính và Outlook là bản sao. Không chọn thì là nil.
+    var copyCalendar: EKCalendar? {
+        guard let saved = defaults.string(forKey: Key.copyCalendar), !saved.isEmpty,
+              saved != eventCalendar?.calendarIdentifier else { return nil }
+        return writableCalendars.first { $0.calendarIdentifier == saved }
     }
 
     var reminderList: EKCalendar? {
@@ -103,8 +125,14 @@ final class Store: ObservableObject {
 
     func eventsBetween(_ start: Date, _ end: Date) -> [EKEvent] {
         guard canCalendar else { return [] }
-        return ek.events(matching: ek.predicateForEvents(withStart: start, end: end, calendars: nil))
+        let all = ek.events(matching: ek.predicateForEvents(withStart: start, end: end, calendars: nil))
             .sorted { $0.startDate < $1.startDate }
+        guard let main = eventCalendar?.calendarIdentifier, let copy = copyCalendar?.calendarIdentifier else { return all }
+        // Lịch hẹn lưu ở hai nơi chỉ hiện một dòng.
+        return all.filter { e in
+            e.calendar?.calendarIdentifier != copy
+                || !all.contains { $0.calendar?.calendarIdentifier == main && $0.isSameAppointment(as: e) }
+        }
     }
 
     func tasks(on day: Date) -> [EKReminder] {
@@ -142,21 +170,36 @@ final class Store: ObservableObject {
         guard canCalendar else { throw StoreError.noCalendarAccess }
         guard let calendar = eventCalendar else { throw StoreError.noCalendar }
         guard let date = item.date else { throw StoreError.missingDate }
+        do {
+            try ek.save(event(item, on: date, in: calendar, alarm: true), span: .thisEvent, commit: false)
+            // Bản sao không kèm báo giờ, để iPhone không báo hai lần.
+            if let copyCalendar {
+                try ek.save(event(item, on: date, in: copyCalendar, alarm: false), span: .thisEvent, commit: false)
+            }
+            try ek.commit()
+        } catch {
+            // Lưu được cả hai nơi hoặc không lưu gì, để bấm Lưu lại không bị trùng.
+            ek.reset()
+            throw error
+        }
+    }
+
+    private func event(_ item: ParsedItem, on date: Date, in calendar: EKCalendar, alarm: Bool) -> EKEvent {
         let e = EKEvent(eventStore: ek)
         e.title = item.title
         e.calendar = calendar
         e.startDate = date
         if item.hasTime {
             e.endDate = date.addingTimeInterval(Double(item.durationMinutes ?? 60) * 60)
-            e.addAlarm(EKAlarm(relativeOffset: -Double(defaults.integer(forKey: Key.alertMinutes)) * 60))
+            if alarm { e.addAlarm(EKAlarm(relativeOffset: -Double(defaults.integer(forKey: Key.alertMinutes)) * 60)) }
         } else {
             e.isAllDay = true
             e.endDate = date
             // Lịch cả ngày: báo lúc 8 giờ sáng hôm đó.
-            e.addAlarm(EKAlarm(relativeOffset: 8 * 3600))
+            if alarm { e.addAlarm(EKAlarm(relativeOffset: 8 * 3600)) }
         }
         if let rule = item.recurrence?.rule { e.addRecurrenceRule(rule) }
-        try ek.save(e, span: .thisEvent, commit: true)
+        return e
     }
 
     func setDone(_ r: EKReminder, _ done: Bool) throws {
@@ -166,7 +209,22 @@ final class Store: ObservableObject {
 
     func delete(_ r: EKReminder) throws { try ek.remove(r, commit: true) }
 
-    func delete(_ e: EKEvent) throws { try ek.remove(e, span: .thisEvent, commit: true) }
+    /// Xóa luôn bản sao ở lịch thứ hai. Lịch có mời người khác thì không đụng tới.
+    func delete(_ e: EKEvent) throws {
+        var twins: [EKEvent] = []
+        if let copyCalendar, e.calendar?.calendarIdentifier == eventCalendar?.calendarIdentifier {
+            let day = Calendar.current.startOfDay(for: e.startDate)
+            twins = ek.events(matching: ek.predicateForEvents(withStart: day, end: day.addingDays(1), calendars: [copyCalendar]))
+                .filter { $0.isSameAppointment(as: e) && !$0.hasAttendees }
+        }
+        do {
+            for item in [e] + twins.prefix(1) { try ek.remove(item, span: .thisEvent, commit: false) }
+            try ek.commit()
+        } catch {
+            ek.reset()
+            throw error
+        }
+    }
 
     /// Tìm việc theo tên vừa nói, bỏ qua dấu. Trả về nhiều kết quả khi chưa chắc là việc nào.
     func matches(for spoken: String) -> [EKReminder] {
@@ -218,6 +276,12 @@ final class Store: ObservableObject {
         } catch {
             return false
         }
+    }
+}
+
+extension EKEvent {
+    func isSameAppointment(as other: EKEvent) -> Bool {
+        title == other.title && startDate == other.startDate && isAllDay == other.isAllDay
     }
 }
 
