@@ -108,7 +108,7 @@ private struct Summary: View {
 
     private var title: String {
         if left > 0 { return "Còn \(left) việc cần làm hôm nay" }
-        return done > 0 ? "Đã xong hết việc hôm nay" : "Hôm nay chưa có việc nào đến hạn"
+        return done > 0 ? "Đã xong hết việc đến hạn hôm nay" : "Hôm nay chưa có việc nào đến hạn"
     }
 
     private var detail: String {
