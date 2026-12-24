@@ -11,7 +11,7 @@ jobs:
       - name: Kiểm tra phần hiểu tiếng Việt
         run: swift test --package-path VietParser
       - name: Tạo project
-        run: brew install xcodegen && xcodegen generate
+        run: (brew install xcodegen || (sleep 20; brew install xcodegen) || (sleep 60; brew install xcodegen)) && xcodegen generate
       - name: Đóng gói app chưa ký
         run: |
           xcodebuild -project SoViec.xcodeproj -scheme SoViec -configuration Release \
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: brew install xcodegen && xcodegen generate
+      - run: (brew install xcodegen || (sleep 20; brew install xcodegen) || (sleep 60; brew install xcodegen)) && xcodegen generate
       - name: Mở app trên iPhone giả lập và chụp màn hình
         run: |
           set -eo pipefail
