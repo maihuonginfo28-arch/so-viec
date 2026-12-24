@@ -51,6 +51,52 @@ final class SoViecUITests: XCTestCase {
         XCTAssertLessThanOrEqual(row.frame.maxY, mic.frame.minY, "Dòng cuối bị thanh micro che")
     }
 
+    /// Lưu ở hai lịch: app hiện một dòng, thực tế có hai bản, xóa một lần là hết cả hai.
+    func testAppointmentIsSavedInTwoCalendars() {
+        relaunch(["thu-hai-lich"])
+        say("Đặt lịch gặp khách Pháp lúc 10 giờ sáng mai")
+        app.buttons["Lưu"].tap()
+        app.tabBars.buttons["Lịch hẹn"].tap()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 15))
+        XCTAssertEqual(rows.count, 1, "Hai bản phải gộp thành một dòng")
+        capture("7-hai-lich-mot-dong")
+
+        // Tắt bản sao riêng cho lần mở này thì thấy đủ hai bản.
+        let noCopy = ["-copyCalendarID", ""]
+        relaunch(noCopy)
+        app.tabBars.buttons["Lịch hẹn"].tap()
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 15), "Phải có bản sao ở lịch thứ hai")
+        capture("8-du-hai-ban")
+
+        relaunch([])
+        app.tabBars.buttons["Lịch hẹn"].tap()
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 15))
+        rows.firstMatch.swipeLeft()
+        app.buttons["Xóa"].tap()
+        XCTAssertTrue(rows.firstMatch.waitForNonExistence(timeout: 15))
+
+        relaunch(noCopy)
+        app.tabBars.buttons["Lịch hẹn"].tap()
+        XCTAssertTrue(app.navigationBars["Lịch hẹn"].waitForExistence(timeout: 15))
+        sleep(3)
+        XCTAssertEqual(rows.count, 0, "Xóa phải xóa cả bản sao")
+
+        relaunch([])
+        app.tabBars.buttons["Cài đặt"].tap()
+        XCTAssertTrue(app.staticTexts["Lưu thêm bản sao vào"].waitForExistence(timeout: 15))
+        capture("9-cai-dat-hai-lich")
+    }
+
+    private var rows: XCUIElementQuery {
+        app.cells.containing(NSPredicate(format: "label CONTAINS 'ặp khách Pháp'"))
+    }
+
+    private func relaunch(_ arguments: [String]) {
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+    }
+
     private func say(_ sentence: String) {
         let keyboard = app.buttons.matching(identifier: "Gõ câu lệnh").firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 30))

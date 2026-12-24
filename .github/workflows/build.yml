@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches: [main, tai-hien-loi]
+    branches: [main, tai-hien-loi, hai-lich]
   workflow_dispatch:
 concurrency:
   group: build-${{ github.ref }}
@@ -34,6 +34,9 @@ jobs:
           gh release view ban-thu >/dev/null 2>&1 || gh release create ban-thu --prerelease --title "Bản dùng thử" --notes "File cài Sổ Việc, chưa ký."
           gh release upload ban-thu out/SoViec.ipa --clobber
   ui-test:
+    # Nhánh hai-lich chỉ thử phần lưu hai lịch, cho nhanh.
+    env:
+      ONLY: ${{ github.ref_name == 'hai-lich' && '-only-testing:SoViecUITests/SoViecUITests/testAppointmentIsSavedInTwoCalendars' || '' }}
     # Máy này còn iPhone giả lập iOS 18, đúng bản đang dùng.
     runs-on: macos-15
     timeout-minutes: 30
@@ -59,7 +62,7 @@ jobs:
         timeout-minutes: 12
         run: |
           xcodebuild -project SoViec.xcodeproj -scheme SoViec -destination "id=$DEVICE" \
-            -derivedDataPath build -resultBundlePath kq.xcresult test-without-building
+            -derivedDataPath build -resultBundlePath kq.xcresult $ONLY test-without-building
       - name: Lưu ảnh màn hình
         if: always()
         run: |

@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var store: Store
     @AppStorage(Store.Key.eventCalendar) private var eventCalendar = ""
+    @AppStorage(Store.Key.copyCalendar) private var copyCalendar = ""
     @AppStorage(Store.Key.reminderList) private var reminderList = ""
     @AppStorage(Store.Key.alertMinutes) private var alertMinutes = 30
     @AppStorage(Store.Key.briefOn) private var briefOn = false
@@ -16,6 +17,11 @@ struct SettingsView: View {
                 Section {
                     Picker("Lịch hẹn lưu vào", selection: calendarChoice) {
                         ForEach(store.writableCalendars, id: \.calendarIdentifier) { Text(name($0)).tag($0.calendarIdentifier) }
+                    }
+                    Picker("Lưu thêm bản sao vào", selection: copyChoice) {
+                        Text("Không").tag("")
+                        ForEach(store.writableCalendars.filter { $0.calendarIdentifier != calendarChoice.wrappedValue },
+                                id: \.calendarIdentifier) { Text(name($0)).tag($0.calendarIdentifier) }
                     }
                     Picker("Báo trước", selection: $alertMinutes) {
                         Text("Đúng giờ").tag(0)
@@ -30,14 +36,14 @@ struct SettingsView: View {
                 } header: {
                     Text("Nơi lưu")
                 } footer: {
-                    Text("Việc và lịch hẹn nằm trong Lời nhắc và Lịch của iPhone, hai ứng dụng này sẽ báo cho bạn.")
+                    Text("Việc và lịch hẹn nằm trong Lời nhắc và Lịch của iPhone, hai ứng dụng này sẽ báo cho bạn. Muốn có lịch hẹn ở cả iCloud và Outlook thì chọn thêm nơi lưu bản sao. Bản sao không báo giờ, để iPhone không báo hai lần.")
                 }
 
                 Section {
                     Text("1. Mở Cài đặt của iPhone > Ứng dụng > Lịch > Tài khoản Lịch > Thêm tài khoản.")
                     Text("2. Chọn Microsoft Exchange cho email công ty, hoặc Outlook.com cho email cá nhân.")
                     Text("3. Đăng nhập và bật Lịch.")
-                    Text("4. Quay lại đây, chọn lịch Outlook ở mục Lịch hẹn lưu vào.")
+                    Text("4. Quay lại đây, chọn lịch Outlook ở mục Lịch hẹn lưu vào, hoặc ở mục Lưu thêm bản sao vào nếu muốn có ở cả hai nơi.")
                 } header: {
                     Text("Nối lịch Outlook")
                 }
@@ -65,6 +71,8 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Cài đặt")
+            .onChange(of: copyCalendar) { Task { await store.reload() } }
+            .onChange(of: eventCalendar) { Task { await store.reload() } }
             .onChange(of: briefOn) { updateBrief() }
             .onChange(of: briefMinutes) { updateBrief() }
         }
@@ -74,7 +82,15 @@ struct SettingsView: View {
 
     private var calendarChoice: Binding<String> {
         Binding(get: { eventCalendar.isEmpty ? store.eventCalendar?.calendarIdentifier ?? "" : eventCalendar },
-                set: { eventCalendar = $0 })
+                set: {
+                    eventCalendar = $0
+                    if copyCalendar == $0 { copyCalendar = "" }
+                })
+    }
+
+    /// Lịch đã chọn có thể bị gỡ khỏi iPhone, khi đó hiện là Không.
+    private var copyChoice: Binding<String> {
+        Binding(get: { store.copyCalendar?.calendarIdentifier ?? "" }, set: { copyCalendar = $0 })
     }
 
     private var listChoice: Binding<String> {
