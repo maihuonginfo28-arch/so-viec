@@ -14,11 +14,11 @@ env:
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
-    # Máy Mac của GitHub có lúc phải xếp hàng lâu, nên gọi hai loại máy, máy nào rảnh trước thì làm.
+    # Chỉ gọi một máy: phút máy Mac trong kho riêng tư tính tiền, gọi hai máy là tốn gấp đôi.
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 55
     steps:
