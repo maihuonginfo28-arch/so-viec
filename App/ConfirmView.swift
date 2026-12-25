@@ -88,7 +88,7 @@ private struct DraftSection: View {
                 if draft.dated {
                     DayChips(date: $draft.date, hasDate: $draft.hasDate)
                     Toggle("Có giờ", isOn: $draft.hasTime)
-                    DatePicker("Thời gian", selection: $draft.date,
+                    DatePicker("Lúc", selection: $draft.date,
                                displayedComponents: draft.hasTime ? [.date, .hourAndMinute] : [.date])
                     if draft.kind == .appointment && draft.hasTime {
                         Stepper("Kéo dài \(draft.minutes) phút", value: $draft.minutes, in: 15...720, step: 15)

@@ -11,7 +11,7 @@ final class SoViecUITests: XCTestCase {
     }
 
     func testTaskAppointmentAndDone() {
-        say("Nhắc tôi gọi xưởng gỗ")
+        say("Nhắc tôi gọi xưởng gỗ hôm nay")
         capture("1-xem-lai")
         app.buttons["Lưu"].tap()
         let task = app.buttons.containing(NSPredicate(format: "label CONTAINS 'Gọi xưởng gỗ'")).firstMatch

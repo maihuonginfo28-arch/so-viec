@@ -59,7 +59,7 @@ struct EditView: View {
                     if isTask && !repeats { Toggle("Có ngày", isOn: $hasDate) }
                     if hasDate {
                         Toggle("Có giờ", isOn: $hasTime)
-                        DatePicker("Thời gian", selection: $date,
+                        DatePicker("Lúc", selection: $date,
                                    displayedComponents: hasTime ? [.date, .hourAndMinute] : [.date])
                         if !isTask && hasTime {
                             Stepper("Kéo dài \(minutes) phút", value: $minutes, in: 5...1440, step: 5)
