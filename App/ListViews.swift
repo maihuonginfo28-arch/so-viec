@@ -120,7 +120,7 @@ private struct Summary: View {
     }
 }
 
-private struct TaskRow: View {
+struct TaskRow: View {
     let reminder: EKReminder
     let showDay: Bool
     var late = false
@@ -191,7 +191,7 @@ struct AppointmentsView<Bar: View>: View {
     }
 }
 
-private struct EventRow: View {
+struct EventRow: View {
     let event: EKEvent
 
     var body: some View {

@@ -90,6 +90,27 @@ final class SoViecUITests: XCTestCase {
         capture("9-cai-dat-hai-lich")
     }
 
+    /// Bảng lịch tháng: ngày có lịch hẹn phải ghi nhận, bấm vào ngày thì thấy lịch hẹn đó.
+    func testMonthOverviewShowsTheDay() {
+        say("Đặt lịch gặp thợ mộc lúc 9 giờ sáng mai")
+        app.buttons["Lưu"].tap()
+        app.tabBars.buttons["Tổng quan"].tap()
+        capture("10-tong-quan")
+        let cal = Calendar.current
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: Date())!
+        if cal.component(.month, from: tomorrow) != cal.component(.month, from: Date()) {
+            app.buttons["Tháng sau"].tap()
+        }
+        let c = cal.dateComponents([.day, .month], from: tomorrow)
+        let cell = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Ngày \(c.day!)/\(c.month!),")).firstMatch
+        XCTAssertTrue(cell.waitForExistence(timeout: 15), "Ô ngày mai phải ghi có lịch hẹn")
+        XCTAssertTrue(cell.label.contains("lịch hẹn"))
+        cell.tap()
+        let event = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'ặp thợ mộc'")).firstMatch
+        XCTAssertTrue(event.waitForExistence(timeout: 15), "Bấm vào ngày phải thấy lịch hẹn của ngày đó")
+        capture("11-tong-quan-chon-ngay")
+    }
+
     private var rows: XCUIElementQuery {
         app.cells.containing(NSPredicate(format: "label CONTAINS 'ặp khách Pháp'"))
     }

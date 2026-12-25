@@ -21,8 +21,10 @@ struct RootView: View {
         TabView {
             TodayView(report: report, toggle: toggleDone) { micBar }
                 .tabItem { Label("Hôm nay", systemImage: "checklist") }
+            MonthView(report: report, toggle: toggleDone) { micBar }
+                .tabItem { Label("Tổng quan", systemImage: "calendar") }
             AppointmentsView(report: report) { micBar }
-                .tabItem { Label("Lịch hẹn", systemImage: "calendar") }
+                .tabItem { Label("Lịch hẹn", systemImage: "list.bullet.rectangle") }
             SettingsView()
                 .tabItem { Label("Cài đặt", systemImage: "gearshape") }
         }
