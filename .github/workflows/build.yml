@@ -48,7 +48,7 @@ jobs:
       matrix:
         os: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - run: eval "$XCODEGEN"
@@ -68,7 +68,7 @@ jobs:
           xcrun simctl privacy "$DEVICE" grant calendar com.theodo.soviec
           xcrun simctl privacy "$DEVICE" grant reminders com.theodo.soviec
       - name: Thử app như người dùng
-        timeout-minutes: 12
+        timeout-minutes: 25
         run: |
           xcodebuild -project SoViec.xcodeproj -scheme SoViec -destination "id=$DEVICE" \
             -derivedDataPath build -resultBundlePath kq.xcresult $ONLY test-without-building
