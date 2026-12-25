@@ -22,7 +22,7 @@ struct TodayView<Bar: View>: View {
         let later = store.open.filter { ($0.dueDate ?? .distantPast) >= tomorrow }
         let undated = store.open.filter { $0.dueDate == nil }
         let events = store.events.filter { $0.startDate < tomorrow }
-        let entries = (events.map(Entry.event) + tasks.map(Entry.task)).sorted { $0.sortDate < $1.sortDate }
+        let entries = (events.map(DayEntry.event) + tasks.map(DayEntry.task)).sorted { $0.sortDate < $1.sortDate }
         let next = entries.first { ($0.time ?? .distantPast) > now }
 
         NavigationStack {
@@ -63,7 +63,7 @@ struct TodayView<Bar: View>: View {
     }
 
     @ViewBuilder
-    private func row(_ entry: Entry, now: Date) -> some View {
+    private func row(_ entry: DayEntry, now: Date) -> some View {
         switch entry {
         case .task(let r): taskRow(r, showDay: false, late: r.isTimed && (r.dueDate ?? now) < now)
         case .event(let e): EventRow(event: e).opacity(!e.isAllDay && e.endDate < now ? 0.5 : 1)
@@ -137,7 +137,7 @@ private struct Summary: View {
     let done: Int
     let events: Int
     let overdue: Int
-    let next: Entry?
+    let next: DayEntry?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -168,7 +168,7 @@ private struct Summary: View {
 }
 
 /// Một dòng trong ngày: việc và lịch hẹn xếp chung theo giờ.
-private enum Entry: Identifiable {
+enum DayEntry: Identifiable {
     case event(EKEvent)
     case task(EKReminder)
 
@@ -204,7 +204,7 @@ private enum Entry: Identifiable {
     }
 }
 
-private enum DayPart: String, CaseIterable {
+enum DayPart: String, CaseIterable {
     case anytime = "Trong ngày", morning = "Sáng", afternoon = "Chiều", evening = "Tối"
 }
 
