@@ -81,6 +81,14 @@ final class SpeechListener: ObservableObject {
         }
     }
 
+    #if DEBUG
+    /// Chỉ dùng khi thử app: iPhone giả lập không có người nói, nên cho sẵn câu nghe được.
+    func pretend(_ sentence: String) {
+        text = sentence
+        isListening = true
+    }
+    #endif
+
     func cancel() {
         guard isListening else { return }
         close()

@@ -12,9 +12,8 @@ struct RootView: View {
     @State private var agenda: Agenda?
     @State private var choosing: DoneChoice?
     @State private var typing = false
-    @State private var typed = ""
+    @State private var typed: String?
     @State private var notice: String?
-    @State private var toast: Toast?
     @State private var ready = false
 
     var body: some View {
@@ -30,6 +29,9 @@ struct RootView: View {
             await store.requestAccess()
             ready = true
             openMicIfAsked()
+            #if DEBUG
+            if let sentence = UserDefaults.standard.string(forKey: "thuNghe") { listener.pretend(sentence) }
+            #endif
         }
         .onChange(of: router.wantsMic) { openMicIfAsked() }
         .onChange(of: phase) {
@@ -37,18 +39,18 @@ struct RootView: View {
             openMicIfAsked()
             if phase == .background { listener.cancel() }
         }
-        .sheet(item: $drafts) { ConfirmView(drafts: $0.items) { notice = $0 } }
+        .sheet(item: $drafts) { ConfirmView(drafts: $0.items) }
+        .sheet(item: $router.editing) { EditView(item: $0) }
         .sheet(item: $agenda, onDismiss: { Speaker.stop() }) { AgendaView(text: $0.text) }
         .confirmationDialog("Việc nào đã xong?", isPresented: isChoosing, titleVisibility: .visible, presenting: choosing) { c in
             ForEach(c.options, id: \.calendarItemIdentifier) { r in
                 Button(r.title ?? "") { markDone(r) }
             }
         }
-        .alert("Gõ câu lệnh", isPresented: $typing) {
-            TextField("Nhắc tôi gọi xưởng lúc 3 giờ chiều", text: $typed)
-            Button("Ghi") { handle(typed); typed = "" }
-            Button("Hủy", role: .cancel) { typed = "" }
-        }
+        // Chờ trang gõ đóng hẳn rồi mới mở trang xem lại.
+        .sheet(isPresented: $typing, onDismiss: {
+            if let sentence = typed { typed = nil; handle(sentence) }
+        }) { TypeView { typed = $0 } }
         .alert("Sổ Việc", isPresented: hasNotice, presenting: notice) { _ in Button("Đóng") {} } message: { Text($0) }
         .onChange(of: listener.problem) {
             if let p = listener.problem { notice = p; listener.problem = nil }
@@ -61,21 +63,20 @@ struct RootView: View {
     private var micBar: some View {
         VStack(spacing: 8) {
             if listener.isListening {
-                Text(listener.text.isEmpty ? "Đang nghe, mời bạn nói" : listener.text)
-                    .font(.title3)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-            } else if let toast {
+                listening
+            } else if let toast = router.toast {
                 // Báo xong ngay trên thanh, tự ẩn, không bắt bấm Đóng. Lỡ tay thì bấm Hoàn tác.
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                     Text(toast.text).font(.subheadline).lineLimit(2)
                     Spacer(minLength: 8)
-                    Button("Hoàn tác") { undo(toast) }.font(.subheadline.weight(.semibold))
+                    if toast.undo != nil {
+                        Button("Hoàn tác") { undo(toast) }.font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                    }
                 }
                 .task(id: toast.id) {
                     try? await Task.sleep(for: .seconds(5))
-                    if !Task.isCancelled { withAnimation { self.toast = nil } }
+                    if !Task.isCancelled { withAnimation { router.toast = nil } }
                 }
             }
             HStack(spacing: 24) {
@@ -93,14 +94,39 @@ struct RootView: View {
                         .background(listener.isListening ? Color.red : Color.accentColor, in: Circle())
                 }
                 .accessibilityLabel(listener.isListening ? "Dừng nghe" : "Nói để ghi việc")
-                Color.clear.frame(width: 48, height: 48)
+                if listener.isListening {
+                    Button { listener.cancel() } label: {
+                        Image(systemName: "xmark").font(.title2).frame(width: 48, height: 48)
+                    }
+                    .accessibilityLabel("Bỏ câu này")
+                } else {
+                    Color.clear.frame(width: 48, height: 48)
+                }
             }
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
         .background(.bar)
-        .sensoryFeedback(.success, trigger: toast?.id)
+        .sensoryFeedback(.success, trigger: router.toast?.id)
+    }
+
+    /// Vừa nói vừa thấy app hiểu gì, để kịp nói lại khi sai.
+    private var listening: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(listener.text.isEmpty ? "Đang nghe, mời bạn nói" : listener.text)
+                .font(.title3)
+                .lineLimit(4)
+                .truncationMode(.head)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if listener.text.isEmpty {
+                Text("Ví dụ: \(TypeView.examples[0])").font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                Divider()
+                CommandPreview(sentence: listener.text)
+            }
+        }
+        .padding(.top, 8)
     }
 
     private func toggleMic() {
@@ -117,7 +143,7 @@ struct RootView: View {
         guard ready, phase == .active, router.wantsMic else { return }
         router.wantsMic = false
         // Đang xem lại một mục chưa lưu thì giữ nguyên, không nghe đè lên.
-        guard drafts == nil else { return }
+        guard drafts == nil, router.editing == nil, !typing else { return }
         agenda = nil
         startMic()
     }
@@ -147,13 +173,13 @@ struct RootView: View {
     private func markDone(_ r: EKReminder) {
         report {
             try store.setDone(r, true)
-            withAnimation { toast = Toast(text: "Đã đánh dấu xong: \(r.title ?? "")", reminder: r) }
+            withAnimation { router.toast = Toast(text: "Đã đánh dấu xong: \(r.title ?? "")") { try store.setDone(r, false) } }
         }
     }
 
     private func toggleDone(_ r: EKReminder) {
         if r.isCompleted {
-            toast = nil
+            router.toast = nil
             report { try store.setDone(r, false) }
         } else {
             markDone(r)
@@ -161,23 +187,22 @@ struct RootView: View {
     }
 
     private func undo(_ t: Toast) {
-        withAnimation { toast = nil }
-        report { try store.setDone(t.reminder, false) }
+        withAnimation { router.toast = nil }
+        if let action = t.undo { report(action) }
     }
 
     private func report(_ work: () throws -> Void) {
         do {
             try work()
-            Task { await store.reload() }
         } catch {
             notice = error.localizedDescription
         }
+        Task { await store.reload() }
     }
 }
 
 private struct DraftList: Identifiable { let id = UUID(); let items: [ParsedItem] }
 private struct Agenda: Identifiable { let id = UUID(); let text: String }
-private struct Toast { let id = UUID(); let text: String; let reminder: EKReminder }
 private struct DoneChoice { let options: [EKReminder] }
 
 private struct AgendaView: View {

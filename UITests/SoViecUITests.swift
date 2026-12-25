@@ -35,9 +35,47 @@ final class SoViecUITests: XCTestCase {
             || app.buttons.containing(NSPredicate(format: "label CONTAINS 'Gọi xưởng gỗ'")).firstMatch.exists)
 
         app.tabBars.buttons["Cài đặt"].tap()
-        XCTAssertTrue(app.staticTexts["Nối lịch Outlook"].waitForExistence(timeout: 10)
-            || app.staticTexts["NỐI LỊCH OUTLOOK"].exists)
+        let guide = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Nối lịch Outlook'")).firstMatch
+        XCTAssertTrue(guide.waitForExistence(timeout: 10))
         capture("5-cai-dat")
+    }
+
+    /// Ngày có đủ việc và lịch hẹn: xếp chung theo buổi, việc quá hạn dời được, sửa được bằng cách bấm vào dòng.
+    func testDayTimelineMoveAndEdit() {
+        relaunch(["thu-ngay-mau"])
+        let move = app.buttons["Dời sang hôm nay"]
+        XCTAssertTrue(move.waitForExistence(timeout: 30))
+        sleep(1)
+        capture("10-ngay-day-du")
+        move.tap()
+        XCTAssertTrue(app.buttons["Hoàn tác"].waitForExistence(timeout: 10))
+        XCTAssertTrue(move.waitForNonExistence(timeout: 10), "Dời xong thì hết nhóm Quá hạn")
+        capture("11-da-doi")
+        app.buttons["Hoàn tác"].tap()
+        XCTAssertTrue(move.waitForExistence(timeout: 10), "Hoàn tác phải trả lại ngày cũ")
+
+        app.buttons.containing(NSPredicate(format: "label CONTAINS 'Gửi mẫu cho khách Đức'")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Sửa việc"].waitForExistence(timeout: 10))
+        capture("12-sua-viec")
+        app.cells.buttons["Hôm nay"].firstMatch.tap()
+        app.navigationBars["Sửa việc"].buttons["Lưu"].tap()
+        XCTAssertTrue(app.navigationBars["Sửa việc"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(move.waitForNonExistence(timeout: 10), "Đổi sang hôm nay thì không còn quá hạn")
+    }
+
+    /// Nói hoặc gõ nhiều việc: thấy trước từng việc, bỏ được một việc ở trang xem lại.
+    func testPreviewAndRemoveOneItem() {
+        let sentence = "Nhắc tôi gửi báo giá lúc 9 giờ sáng mai, đặt lịch họp với xưởng 2 giờ chiều mai"
+        relaunch(["-thuNghe", sentence])
+        XCTAssertTrue(app.buttons["Bỏ câu này"].firstMatch.waitForExistence(timeout: 30))
+        capture("13-dang-nghe")
+        relaunch([])
+        say(sentence, shot: "14-go-cau-lenh")
+        capture("15-xem-lai-hai-muc")
+        app.buttons["Bỏ mục này"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Xem lại"].waitForExistence(timeout: 10), "Còn một mục")
+        app.buttons["Lưu"].tap()
+        XCTAssertTrue(app.buttons["Lưu"].waitForNonExistence(timeout: 15))
     }
 
     /// Lỗi Théo gặp trên iOS 18: cuộn hết danh sách mà dòng cuối vẫn nằm dưới thanh micro.
@@ -100,14 +138,17 @@ final class SoViecUITests: XCTestCase {
         app.launch()
     }
 
-    private func say(_ sentence: String, review: Bool = true) {
+    private func say(_ sentence: String, review: Bool = true, shot: String? = nil) {
         let keyboard = app.buttons.matching(identifier: "Gõ câu lệnh").firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 30))
         keyboard.tap()
-        let field = app.alerts.textFields.firstMatch
+        let field = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "placeholderValue == 'Bạn cần ghi gì?'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
         field.typeText(sentence)
-        app.alerts.buttons["Ghi"].tap()
+        if let shot { capture(shot) }
+        app.buttons["Ghi"].tap()
         if review { _ = app.buttons["Lưu"].waitForExistence(timeout: 5) }
     }
 

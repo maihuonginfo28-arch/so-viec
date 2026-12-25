@@ -67,6 +67,23 @@ final class Store: ObservableObject {
                 defaults.set(second.calendarIdentifier, forKey: Key.copyCalendar)
             } catch { print("Không tạo được lịch thử: \(error)") }
         }
+        if canCalendar, canReminders, ProcessInfo.processInfo.arguments.contains("thu-ngay-mau"),
+           !defaults.bool(forKey: "daTaoNgayMau") {
+            defaults.set(true, forKey: "daTaoNgayMau")
+            let today = Calendar.current.startOfDay(for: Date())
+            func at(_ hour: Double, _ days: Int = 0) -> Date { today.addingDays(days).addingTimeInterval(hour * 3600) }
+            for item in [
+                ParsedItem(kind: .task, title: "Gửi mẫu cho khách Đức", date: at(10, -1), hasTime: true),
+                ParsedItem(kind: .task, title: "Kiểm hồ sơ EUDR", date: today),
+                ParsedItem(kind: .task, title: "Gửi báo giá gỗ sồi", date: at(9), hasTime: true),
+                ParsedItem(kind: .appointment, title: "Họp với xưởng", date: at(14), hasTime: true),
+                ParsedItem(kind: .task, title: "Gọi khách Pháp", date: at(16.5), hasTime: true),
+                ParsedItem(kind: .appointment, title: "Ăn tối với khách Bỉ", date: at(19), hasTime: true, durationMinutes: 120),
+                ParsedItem(kind: .task, title: "Đặt vé đi Paris", date: at(9, 3), hasTime: true),
+            ] {
+                do { try save(item) } catch { print("Không tạo được ngày mẫu: \(error)") }
+            }
+        }
         #endif
         await reload()
     }
@@ -207,18 +224,103 @@ final class Store: ObservableObject {
         try ek.save(r, commit: true)
     }
 
+    /// Dời việc sang ngày khác, giữ nguyên giờ. Trả về cách hoàn tác.
+    func move(_ list: [EKReminder], to day: Date) throws -> () throws -> Void {
+        let before = list.map { ($0, $0.dueDateComponents, $0.alarms) }
+        try saveTogether(list) { r in
+            guard let due = r.dueDate else { return setDue(r, day, hasTime: false) }
+            let moved = due.moved(to: day)
+            // Giờ cũ của hôm nay đã qua thì chỉ giữ ngày, vì báo giờ đó không kêu nữa.
+            setDue(r, moved, hasTime: r.isTimed && moved > Date())
+        }
+        return { [weak self] in
+            try self?.saveTogether(before.map(\.0)) { r in
+                guard let old = before.first(where: { $0.0 === r }) else { return }
+                r.dueDateComponents = old.1
+                r.alarms = old.2
+            }
+        }
+    }
+
+    func update(_ r: EKReminder, title: String, date: Date?, hasTime: Bool) throws {
+        try saveTogether([r]) { r in
+            r.title = title
+            // Chỉ sửa tên thì không đụng tới báo giờ.
+            guard date != r.dueDate || (date != nil && hasTime != r.isTimed) else { return }
+            setDue(r, date, hasTime: hasTime)
+        }
+    }
+
+    private func setDue(_ r: EKReminder, _ date: Date?, hasTime: Bool) {
+        for alarm in r.alarms ?? [] where alarm.absoluteDate != nil { r.removeAlarm(alarm) }
+        guard let date else {
+            r.dueDateComponents = nil
+            return
+        }
+        let parts: Set<Calendar.Component> = hasTime ? [.year, .month, .day, .hour, .minute] : [.year, .month, .day]
+        var due = Calendar.current.dateComponents(parts, from: date)
+        due.calendar = Calendar.current
+        r.dueDateComponents = due
+        if hasTime { r.addAlarm(EKAlarm(absoluteDate: date)) }
+    }
+
+    /// Lưu được hết hoặc không lưu gì.
+    private func saveTogether(_ list: [EKReminder], change: (EKReminder) -> Void) throws {
+        do {
+            for r in list {
+                change(r)
+                try ek.save(r, commit: false)
+            }
+            try ek.commit()
+        } catch {
+            ek.reset()
+            throw error
+        }
+    }
+
+    /// Sửa cả bản sao ở lịch thứ hai, để hai nơi luôn giống nhau.
+    func update(_ e: EKEvent, title: String, date: Date, hasTime: Bool, minutes: Int) throws {
+        let copies = twins(of: e)
+        let wasAllDay = e.isAllDay
+        // Lịch cả ngày kéo dài nhiều ngày thì giữ nguyên số ngày.
+        let days = wasAllDay ? Calendar.current.dateComponents([.day], from: e.startDate, to: e.endDate).day ?? 0 : 0
+        let timeChanged = date != e.startDate || hasTime == wasAllDay
+            || (hasTime && Int(e.endDate.timeIntervalSince(e.startDate) / 60) != minutes)
+        do {
+            for (index, item) in ([e] + copies).enumerated() {
+                item.title = title
+                if timeChanged {
+                    item.isAllDay = !hasTime
+                    item.startDate = date
+                    item.endDate = hasTime ? date.addingTimeInterval(Double(minutes) * 60) : date.addingDays(days)
+                }
+                if index == 0, hasTime == wasAllDay {
+                    let ahead = hasTime ? -Double(defaults.integer(forKey: Key.alertMinutes)) * 60 : 8 * 3600
+                    item.alarms = [EKAlarm(relativeOffset: ahead)]
+                }
+                try ek.save(item, span: .thisEvent, commit: false)
+            }
+            try ek.commit()
+        } catch {
+            ek.reset()
+            throw error
+        }
+    }
+
+    private func twins(of e: EKEvent) -> [EKEvent] {
+        guard let copyCalendar, e.calendar?.calendarIdentifier == eventCalendar?.calendarIdentifier else { return [] }
+        let day = Calendar.current.startOfDay(for: e.startDate)
+        return Array(ek.events(matching: ek.predicateForEvents(withStart: day, end: day.addingDays(1), calendars: [copyCalendar]))
+            .filter { $0.isSameAppointment(as: e) && !$0.hasAttendees }.prefix(1))
+    }
+
     func delete(_ r: EKReminder) throws { try ek.remove(r, commit: true) }
 
     /// Xóa luôn bản sao ở lịch thứ hai. Lịch có mời người khác thì không đụng tới.
     func delete(_ e: EKEvent) throws {
-        var twins: [EKEvent] = []
-        if let copyCalendar, e.calendar?.calendarIdentifier == eventCalendar?.calendarIdentifier {
-            let day = Calendar.current.startOfDay(for: e.startDate)
-            twins = ek.events(matching: ek.predicateForEvents(withStart: day, end: day.addingDays(1), calendars: [copyCalendar]))
-                .filter { $0.isSameAppointment(as: e) && !$0.hasAttendees }
-        }
+        let copies = twins(of: e)
         do {
-            for item in [e] + twins.prefix(1) { try ek.remove(item, span: .thisEvent, commit: false) }
+            for item in [e] + copies { try ek.remove(item, span: .thisEvent, commit: false) }
             try ek.commit()
         } catch {
             ek.reset()
@@ -287,6 +389,13 @@ extension EKEvent {
 
 extension EKReminder {
     var dueDate: Date? { dueDateComponents.flatMap { Calendar.current.date(from: $0) } }
+    var isTimed: Bool { dueDateComponents?.hour != nil }
+
+    /// Việc lặp theo tuần hay tháng mà dời ngày thì mọi lần sau cũng lệch, nên không cho dời nhanh.
+    var canMove: Bool {
+        calendar?.allowsContentModifications == true
+            && (recurrenceRules ?? []).allSatisfy { $0.frequency == .daily && $0.interval == 1 }
+    }
 }
 
 extension Recurrence {

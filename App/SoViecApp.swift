@@ -20,4 +20,14 @@ struct SoViecApp: App {
 final class Router: ObservableObject {
     static let shared = Router()
     @Published var wantsMic = false
+    /// Mục đang mở để sửa, dòng nào ở tab nào cũng dùng chung.
+    @Published var editing: Editing?
+    /// Dòng báo ngắn trên thanh micro.
+    @Published var toast: Toast?
+}
+
+struct Toast: Identifiable {
+    let id = UUID()
+    let text: String
+    var undo: (() throws -> Void)?
 }

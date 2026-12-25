@@ -40,15 +40,6 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("1. Mở Cài đặt của iPhone > Ứng dụng > Lịch > Tài khoản Lịch > Thêm tài khoản.")
-                    Text("2. Chọn Microsoft Exchange cho email công ty, hoặc Outlook.com cho email cá nhân.")
-                    Text("3. Đăng nhập và bật Lịch.")
-                    Text("4. Quay lại đây, chọn lịch Outlook ở mục Lịch hẹn lưu vào, hoặc ở mục Lưu thêm vào nếu muốn có ở cả hai nơi.")
-                } header: {
-                    Text("Nối lịch Outlook")
-                }
-
-                Section {
                     Toggle("Nhắc xem việc mỗi sáng", isOn: $briefOn)
                     if briefOn { DatePicker("Lúc", selection: briefTime, displayedComponents: .hourAndMinute) }
                     if briefDenied {
@@ -57,17 +48,28 @@ struct SettingsView: View {
                     }
                 }
 
-                Section {
-                    Text("1. Mở app Phím tắt, bấm +, thêm tác vụ Mở micro Sổ Việc rồi lưu.")
-                    Text("2. Mở Cài đặt của iPhone > Trợ năng > Cảm ứng > Chạm vào mặt sau > Chạm hai lần.")
-                    Text("3. Chọn phím tắt vừa tạo. Từ đó, gõ hai lần vào mặt sau iPhone là app nghe ngay.")
-                } header: {
-                    Text("Ghi nhanh, không cần Siri")
-                }
-
-                Section("Dùng với Siri") {
-                    Text("\"Hey Siri, ghi vào Sổ Việc\", rồi đọc việc hoặc lịch hẹn.")
-                    Text("\"Hey Siri, đọc Sổ Việc\" để nghe việc và lịch hẹn hôm nay.")
+                Section("Hướng dẫn") {
+                    NavigationLink("Nối lịch Outlook") {
+                        Guide(title: "Nối lịch Outlook", steps: [
+                            "Mở Cài đặt của iPhone > Ứng dụng > Lịch > Tài khoản Lịch > Thêm tài khoản.",
+                            "Chọn Microsoft Exchange cho email công ty, hoặc Outlook.com cho email cá nhân.",
+                            "Đăng nhập và bật Lịch.",
+                            "Quay lại Sổ Việc, chọn lịch Outlook ở mục Lịch hẹn lưu vào, hoặc ở mục Lưu thêm vào nếu muốn có ở cả hai nơi.",
+                        ])
+                    }
+                    NavigationLink("Gõ mặt sau iPhone để ghi") {
+                        Guide(title: "Gõ mặt sau để ghi", steps: [
+                            "Mở app Phím tắt, bấm +, thêm tác vụ Mở micro Sổ Việc rồi lưu.",
+                            "Mở Cài đặt của iPhone > Trợ năng > Cảm ứng > Chạm vào mặt sau > Chạm hai lần.",
+                            "Kéo xuống cuối danh sách, chọn phím tắt vừa tạo. Từ đó, gõ hai lần vào mặt sau iPhone là app nghe ngay.",
+                        ])
+                    }
+                    NavigationLink("Dùng với Siri") {
+                        Guide(title: "Dùng với Siri", steps: [
+                            "Nói \"Hey Siri, ghi vào Sổ Việc\", rồi đọc việc hoặc lịch hẹn.",
+                            "Nói \"Hey Siri, đọc Sổ Việc\" để nghe việc và lịch hẹn hôm nay.",
+                        ])
+                    }
                 }
             }
             .navigationTitle("Cài đặt")
@@ -108,5 +110,21 @@ struct SettingsView: View {
 
     private func updateBrief() {
         Task { briefDenied = !(await store.updateMorningBrief()) }
+    }
+}
+
+private struct Guide: View {
+    let title: String
+    let steps: [String]
+
+    var body: some View {
+        List(Array(steps.enumerated()), id: \.offset) { index, step in
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text("\(index + 1)").font(.headline.monospacedDigit()).foregroundStyle(Color.accentColor)
+                Text(step)
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

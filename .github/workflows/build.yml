@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches: [main, tai-hien-loi, hai-lich, giao-dien]
+    branches: [main, ux-moi, tai-hien-loi, hai-lich, giao-dien]
   workflow_dispatch:
 concurrency:
   group: build-${{ github.ref }}
